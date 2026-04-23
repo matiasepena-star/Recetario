@@ -99,6 +99,11 @@ textarea{resize:vertical}
   <div class="header-inner">
     <span class="header-logo">🍽️</span>
     <h1>Sistema de Recetas</h1>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+      <span style="font-size:12px;opacity:.7">IVA</span>
+      <input id="iva-pct" type="number" inputmode="decimal" value="21" min="0" max="100" style="width:56px;padding:4px 6px;font-size:13px;font-weight:600;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:6px;color:#fff;text-align:center" oninput="calcKpis();document.getElementById('iva-label').textContent='IVA ('+this.value+'%)';"/>
+      <span style="font-size:12px;opacity:.7">%</span>
+    </div>
   </div>
 </header>
 
@@ -165,9 +170,19 @@ textarea{resize:vertical}
   <button class="btn btn-sm btn-outline" onclick="addIng()">+ Agregar ingrediente</button>
 </div>
 
-<div class="total-bar">
-  <span class="total-label">Costo total de ingredientes</span>
-  <span class="total-val" id="total-costo">$0,00</span>
+<div class="total-bar" style="flex-direction:column;gap:6px;align-items:stretch">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span class="total-label">Costo sin IVA</span>
+    <span style="font-size:16px;font-weight:500" id="total-costo">$0,00</span>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;opacity:.75">
+    <span class="total-label" id="iva-label">IVA (21%)</span>
+    <span style="font-size:16px;font-weight:500" id="total-iva">$0,00</span>
+  </div>
+  <div style="border-top:1px solid rgba(255,255,255,.3);padding-top:6px;display:flex;justify-content:space-between;align-items:center">
+    <span class="total-label" style="font-size:13px;font-weight:700">COSTO TOTAL CON IVA</span>
+    <span class="total-val" id="total-con-iva">$0,00</span>
+  </div>
 </div>
 
 <div class="pv-block">
@@ -434,14 +449,21 @@ function calcTotal() {
   }, 0);
 }
 
+function getIva() { return (parseFloat(document.getElementById('iva-pct').value) || 0) / 100; }
+
 function calcKpis() {
   const total = calcTotal();
+  const iva = getIva();
+  const totalIva = total * iva;
+  const totalConIva = total + totalIva;
   const pv = parseFloat(document.getElementById('r-pventa').value) || 0;
   const porc = parseInt(document.getElementById('r-porciones').value) || 1;
   document.getElementById('total-costo').textContent = fmtM(total);
-  document.getElementById('kpi-cpp').textContent = porc > 0 ? fmtM(total / porc) : '—';
+  document.getElementById('total-iva').textContent = fmtM(totalIva);
+  document.getElementById('total-con-iva').textContent = fmtM(totalConIva);
+  document.getElementById('kpi-cpp').textContent = porc > 0 ? fmtM(totalConIva / porc) : '—';
   if (pv > 0) {
-    const gan = pv - total;
+    const gan = pv - totalConIva;
     const margen = (gan / pv) * 100;
     document.getElementById('kpi-gan').textContent = fmtM(gan);
     document.getElementById('kpi-gan').className = 'kpi-val' + (gan < 0 ? ' neg' : '');
@@ -464,6 +486,8 @@ function guardarReceta() {
   if (!nombre) { showMsg('msg-nueva', 'Ingresá el nombre de la receta.', 'err'); return; }
   if (!ingRows.some(i => i.nombre)) { showMsg('msg-nueva', 'Agregá al menos un ingrediente.', 'err'); return; }
   const total = calcTotal();
+  const iva = getIva();
+  const totalConIva = total * (1 + iva);
   const pv = parseFloat(document.getElementById('r-pventa').value) || 0;
   const porc = parseInt(document.getElementById('r-porciones').value) || 1;
   const receta = {
@@ -472,10 +496,12 @@ function guardarReceta() {
     cat: document.getElementById('r-cat').value,
     porciones: porc,
     desc: document.getElementById('r-desc').value || '',
-    costo: total,
+    costoSinIva: total,
+    iva: iva,
+    costo: totalConIva,
     pventa: pv,
-    ganancia: pv > 0 ? pv - total : null,
-    margen: pv > 0 ? ((pv - total) / pv) * 100 : null,
+    ganancia: pv > 0 ? pv - totalConIva : null,
+    margen: pv > 0 ? ((pv - totalConIva) / pv) * 100 : null,
     ingredientes: ingRows.filter(i => i.nombre).map(i => {
       const ins = getInsumo(i.nombre);
       return { nombre: i.nombre, cantidad: parseFloat(i.cantidad)||0, unidad: ins?ins.unidad:'', cu: ins?ins.costo:0, sub: (parseFloat(i.cantidad)||0)*(ins?ins.costo:0) };
@@ -554,8 +580,13 @@ function verReceta(id) {
       ).join('') +
       '</tbody></table></div></div>' +
     '<div class="kpi-row">' +
-      '<div class="kpi"><div class="kpi-label">Costo total</div><div class="kpi-val">' + fmtM(r.costo) + '</div></div>' +
+      '<div class="kpi"><div class="kpi-label">Costo sin IVA</div><div class="kpi-val" style="font-size:15px">' + fmtM(r.costoSinIva||r.costo) + '</div></div>' +
+      '<div class="kpi"><div class="kpi-label">IVA (' + Math.round((r.iva||0)*100) + '%)</div><div class="kpi-val" style="font-size:15px;color:#666">' + fmtM((r.costoSinIva||0)*(r.iva||0)) + '</div></div>' +
+      '<div class="kpi"><div class="kpi-label">Costo con IVA</div><div class="kpi-val">' + fmtM(r.costo) + '</div></div>' +
+    '</div>' +
+    '<div class="kpi-row">' +
       '<div class="kpi"><div class="kpi-label">Precio de venta</div><div class="kpi-val orange">' + (r.pventa ? fmtM(r.pventa) : '—') + '</div></div>' +
+      '<div class="kpi"><div class="kpi-label">Ganancia</div><div class="kpi-val ' + (r.ganancia != null && r.ganancia < 0 ? 'neg' : '') + '">' + (r.ganancia != null ? fmtM(r.ganancia) : '—') + '</div></div>' +
       '<div class="kpi"><div class="kpi-label">Margen</div><div class="kpi-val ' + (r.margen != null && r.margen < 0 ? 'neg' : '') + '">' + (r.margen != null ? fmtP(r.margen) : '—') + '</div></div>' +
     '</div>';
 }
@@ -687,7 +718,7 @@ function planCalcular() {
     const u = fila.cantidad;
     const costo = r.costo * u;
     const venta = r.pventa ? r.pventa * u : null;
-    const gan   = venta ? venta - costo : null;
+    const gan   = venta !== null ? venta - costo : null;
     const margen = venta ? ((venta - costo) / venta) * 100 : null;
 
     totCosto += costo;
