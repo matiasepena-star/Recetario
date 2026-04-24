@@ -100,6 +100,9 @@ textarea{resize:vertical}
     <span class="header-logo">🍽️</span>
     <h1>Sistema de Recetas</h1>
     <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+      <button onclick="exportarDatos()" style="padding:5px 10px;font-size:11px;font-weight:600;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:6px;color:#fff;cursor:pointer">Exportar</button>
+      <button onclick="document.getElementById('imp-input').click()" style="padding:5px 10px;font-size:11px;font-weight:600;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:6px;color:#fff;cursor:pointer">Importar</button>
+      <input type="file" id="imp-input" accept=".json" style="display:none" onchange="importarDatos(this)"/>
       <span style="font-size:12px;opacity:.7">IVA</span>
       <input id="iva-pct" type="number" inputmode="decimal" value="21" min="0" max="100" style="width:56px;padding:4px 6px;font-size:13px;font-weight:600;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:6px;color:#fff;text-align:center" oninput="calcKpis();document.getElementById('iva-label').textContent='IVA ('+this.value+'%)';"/>
       <span style="font-size:12px;opacity:.7">%</span>
@@ -770,6 +773,53 @@ function planCalcular() {
   document.getElementById('plan-tot-margen').textContent = totMargen !== null ? fmtP(totMargen) : '—';
 
   document.getElementById('plan-resultado').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+}
+
+// ── EXPORTAR / IMPORTAR ──────────────────────────────────────────────────────
+function exportarDatos() {
+  const datos = {
+    version: 1,
+    fecha: new Date().toLocaleDateString('es-AR'),
+    insumos: insumos,
+    recetas: recetas,
+    nextNid: localStorage.getItem('srec_nid') || '1',
+    nextIid: localStorage.getItem('srec_iid') || String(INSUMOS_DEFAULT.length + 1),
+  };
+  const blob = new Blob([JSON.stringify(datos, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'stella-maris-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importarDatos(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const datos = JSON.parse(e.target.result);
+      if (!datos.insumos || !datos.recetas) {
+        alert('Archivo inválido. Usá un archivo exportado desde esta app.');
+        return;
+      }
+      if (!confirm('Importar datos de "' + file.name + '"?\nEsto reemplaza todos los datos actuales.')) return;
+      insumos = datos.insumos;
+      recetas = datos.recetas;
+      guardarInsumosBD(insumos);
+      guardarRecetasBD(recetas);
+      if (datos.nextNid) localStorage.setItem('srec_nid', datos.nextNid);
+      if (datos.nextIid) localStorage.setItem('srec_iid', datos.nextIid);
+      renderIngTable();
+      alert('Datos importados correctamente. ' + recetas.length + ' recetas y ' + insumos.length + ' insumos cargados.');
+    } catch(err) {
+      alert('Error al leer el archivo. Asegurate de que sea un archivo JSON válido.');
+    }
+  };
+  reader.readAsText(file);
+  input.value = '';
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
